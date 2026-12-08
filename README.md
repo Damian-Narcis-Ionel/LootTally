@@ -88,4 +88,4 @@ Include `/loottally status` output, reproduction steps, and a screenshot while t
 
 ## License
 
-A distribution license has not yet been selected. No MIT or other open-source license is currently granted by this repository. Choose and add a license before publishing the addon on CurseForge, and use the same license there and in the release archive.
+Licensed under the [MIT License](LICENSE). Copyright (c) 2026 Damian Narcis.
