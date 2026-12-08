@@ -1,0 +1,5 @@
+.tools/
+.npm-cache/
+dist/
+.DS_Store
+Thumbs.db

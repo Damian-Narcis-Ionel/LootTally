@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: LootTally
+## Notes: Readable vote-count badges on Blizzard's loot-roll buttons.
+## Author: LootTally
+## Version: 0.3.0
+## SavedVariables: LootTallyDB
+
+Core.lua
+Overlay.lua
+LootTally.lua
