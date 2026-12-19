@@ -8,7 +8,6 @@ local mode, ready, elapsedTotal = "unavailable", false, 0
 local apiError, dirty = nil, true
 local Render, Refresh
 local events = CreateFrame("Frame")
-local QUESTION_MARK = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 local function Say(message)
     print("|cff69ccf0LootTally:|r " .. message)
@@ -121,36 +120,66 @@ local function RestorePosition()
 end
 
 local function MakeRow(index)
+    -- Visual-only reproduction of Blizzard's MKB loot prompt. No loot template
+    -- is inherited: its OnShow, OnUpdate and button scripts require a real roll.
     local row = CreateFrame("Frame", nil, content)
-    row:SetSize(340, 76)
-    row:SetPoint("TOPLEFT", 0, -(index - 1) * 80)
-    local bg = row:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0.10, 0.12, 0.16, 0.95)
+    row:SetSize(277, 67)
+    row:SetPoint("TOPLEFT", 0, -(index - 1) * 100)
+    local backdrop = row:CreateTexture(nil, "BACKGROUND")
+    backdrop:SetAllPoints(row)
+    backdrop:SetTexture("Interface\\LootFrame\\LootToast")
+    backdrop:SetTexCoord(0.28222656, 0.55273438, 0.30859375, 0.57031250)
+    row.border = row:CreateTexture(nil, "BORDER")
+    row.border:SetSize(286, 76)
+    row.border:SetPoint("CENTER", row, "CENTER")
+    row.border:SetTexture("Interface\\LootFrame\\LootToast")
+    row.border:SetTexCoord(0.00097656, 0.28027344, 0.43750000, 0.73437500)
     row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(32, 32)
-    row.icon:SetPoint("TOPLEFT", 8, -8)
-    row.title = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    row.title:SetPoint("TOPLEFT", 48, -8)
-    row.title:SetSize(282, 18)
+    row.icon:SetSize(34, 34)
+    row.icon:SetPoint("TOPLEFT", 10, -11)
+    row.iconBorder = row:CreateTexture(nil, "OVERLAY")
+    row.iconBorder:SetSize(42, 42)
+    row.iconBorder:SetPoint("CENTER", row.icon, "CENTER", 0, -2)
+    row.title = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    row.title:SetPoint("TOPLEFT", 60, -15)
+    row.title:SetSize(125, 30)
     row.title:SetJustifyH("LEFT")
-    row.counts = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    row.counts:SetPoint("TOPLEFT", 48, -29)
-    row.counts:SetSize(282, 16)
-    row.counts:SetJustifyH("LEFT")
-    row.status = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.status:SetPoint("TOPLEFT", 8, -53)
-    row.status:SetSize(322, 16)
-    row.status:SetJustifyH("LEFT")
-    row:EnableMouse(true)
-    row:SetScript("OnEnter", function(self)
-        if self.link then
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetHyperlink(self.link)
-            GameTooltip:Show()
-        end
-    end)
-    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    row.title:SetJustifyV("MIDDLE")
+    row.timer = CreateFrame("StatusBar", nil, row)
+    row.timer:SetSize(190, 8)
+    row.timer:SetPoint("BOTTOMLEFT", 3, 2)
+    row.timer:SetStatusBarTexture("Interface\\PaperDollInfoFrame\\UI-Character-Skills-Bar")
+    row.timer:SetStatusBarColor(1, 1, 0)
+    row.timer:SetMinMaxValues(0, 60)
+    local track = row.timer:CreateTexture(nil, "BACKGROUND")
+    track:SetAllPoints(row.timer)
+    track:SetColorTexture(0, 0, 0, 1)
+    row.labels = {}
+    local options = {
+        { choice = "need", x = 202, y = -7 },
+        { choice = "greed", x = 202, y = -34 },
+        { choice = "pass", x = 240, y = -5 },
+    }
+    for _, option in ipairs(options) do
+        local button = CreateFrame("Button", nil, row)
+        button:SetSize(32, 32)
+        button:SetPoint("TOPLEFT", option.x, option.y)
+        local normal = button:CreateTexture(nil, "ARTWORK")
+        normal:SetAllPoints(button)
+        normal:SetAtlas("lootroll-toast-icon-" .. option.choice .. "-up")
+        button:SetNormalTexture(normal)
+        local highlight = button:CreateTexture(nil, "HIGHLIGHT")
+        highlight:SetAllPoints(button)
+        highlight:SetAtlas("lootroll-toast-icon-" .. option.choice .. "-highlight")
+        button:SetHighlightTexture(highlight, "ADD")
+        local pushed = button:CreateTexture(nil, "ARTWORK")
+        pushed:SetAllPoints(button)
+        pushed:SetAtlas("lootroll-toast-icon-" .. option.choice .. "-down")
+        button:SetPushedTexture(pushed)
+        local label = Overlay.CreateBadge(button, option.choice)
+        label.lootTallyBadge.preview = true
+        row.labels[option.choice] = label
+    end
     rows[index] = row
     return row
 end
@@ -182,12 +211,14 @@ local function CreateWindow()
     end)
     header.text = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     header.text:SetPoint("LEFT", 2, 0)
-    scroll = CreateFrame("ScrollFrame", nil, window, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 10, -36)
-    scroll:SetPoint("BOTTOMRIGHT", -30, 10)
+    -- Anchor the sample exactly where the live custom-position stack begins.
+    -- A plain frame avoids clipping Blizzard's border artwork or adding a scrollbar.
+    scroll = CreateFrame("Frame", nil, window)
+    scroll:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -8)
+    scroll:SetSize(340, 230)
     content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(340, 80)
-    scroll:SetScrollChild(content)
+    content:SetSize(340, 230)
+    content:SetPoint("TOPLEFT", scroll, "TOPLEFT")
     emptyText = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     emptyText:SetPoint("TOPLEFT", 8, -12)
     emptyText:SetWidth(322)
@@ -197,8 +228,18 @@ end
 
 local function PreviewRows()
     return {
-        { name = "Example sword - copy 1", counts = { need = 2, greed = 1, pass = 1, pending = 1, transmog = 0, disenchant = 0 }, status = "Preview - waiting for 1 player" },
-        { name = "Example sword - copy 2", counts = { need = 0, greed = 3, pass = 2, pending = 0, transmog = 0, disenchant = 0 }, status = "Preview - everyone has chosen" },
+        { name = "Sample blade", quality = 2, icon = "Interface\\Icons\\INV_Sword_04", votes = {
+            { id = 1, name = "Arlen", class = "WARRIOR", state = 0 },
+            { id = 2, name = "Mira", class = "MAGE", isMe = true, state = 0 },
+            { id = 3, name = "Thorn", class = "DRUID", state = 3 },
+            { id = 4, name = "Vale", class = "ROGUE", state = 5 },
+        } },
+        { name = "Sample boots", quality = 3, icon = "Interface\\Icons\\INV_Boots_01", votes = {
+            { id = 1, name = "Arlen", class = "WARRIOR", state = 3 },
+            { id = 2, name = "Mira", class = "MAGE", isMe = true, state = 5 },
+            { id = 3, name = "Thorn", class = "DRUID", state = 3 },
+            { id = 4, name = "Vale", class = "ROGUE", state = 3 },
+        } },
     }
 end
 
@@ -206,89 +247,107 @@ Render = function()
     if not window then return end
     Core.Visible(model, GetTime())
     local visiblePrompts = Overlay.Update(model, mode, apiError, header)
-    -- Live votes belong on Blizzard's buttons. This window is only a mover/preview.
-    if not preview or visiblePrompts > 0 then
-        scroll:Hide()
+    local showPreview = preview and visiblePrompts == 0
+    if not showPreview then
         for _, row in ipairs(rows) do row:Hide() end
-        header.text:SetText("LootTally |cffaaaaaaDrag / right-click to lock|r")
-        emptyText:Hide()
-        window:SetHeight(48)
-        window:SetShown(not LootTallyDB.locked)
+    end
+    scroll:SetShown(showPreview)
+    emptyText:Hide()
+    window:SetHeight(36)
+    header.text:SetText(showPreview and "LootTally |cffaaaaaaPreview - sample votes|r"
+        or "LootTally |cffaaaaaaDrag / right-click to lock|r")
+    if showPreview then
+        for index, sample in ipairs(PreviewRows()) do
+            local row = rows[index] or MakeRow(index)
+            row.title:SetText(sample.name)
+            row.icon:SetTexture(sample.icon)
+            local color = sample.quality == 3 and { 0, 0.44, 0.87 } or { 0.12, 1, 0 }
+            row.title:SetTextColor(unpack(color))
+            row.border:SetVertexColor(unpack(color))
+            row.iconBorder:SetAtlas(sample.quality == 3 and "loottoast-itemborder-blue" or "loottoast-itemborder-green")
+            row.timer:SetValue(60 - ((GetTime() + (index - 1) * 15) % 60))
+            local counts, players = Core.Count(sample.votes, true)
+            for choice, label in pairs(row.labels) do
+                label:SetText(tostring(counts[choice]))
+                local badge = label.lootTallyBadge
+                badge.available, badge.count, badge.players = true, counts[choice], players[choice]
+            end
+            row:Show()
+        end
+        emptyText:ClearAllPoints()
+        emptyText:SetPoint("TOPLEFT", 0, -202)
+        emptyText:SetText("Hover the numbers to see sample voters.\nSample buttons do not roll on real loot.")
+        emptyText:Show()
+        content:SetHeight(230)
+
+    end
+    window:SetShown(showPreview or not LootTallyDB.locked)
+    if addon.Options then addon.Options.Refresh() end
+end
+
+function addon.GetOptions()
+    return { preview = preview, locked = LootTallyDB.locked, tooltips = LootTallyDB.tooltips,
+        badgeSize = LootTallyDB.badgeSize, customPosition = LootTallyDB.movePrompts }
+end
+
+function addon.SetOption(key, value)
+    if key == "preview" then preview = value == true
+    elseif key == "locked" then
+        addon.RunCommand(value and "lock" or "unlock")
         return
+    elseif key == "badgeSize" then
+        LootTallyDB.badgeSize = math.max(12, math.min(20, math.floor((tonumber(value) or 16) + 0.5)))
+        Overlay.ApplyAppearance()
+    elseif key == "tooltips" then
+        LootTallyDB.tooltips = value == true
+        Overlay.ApplyAppearance()
     end
-    scroll:Show()
-    local list = Core.Visible(model, GetTime())
-    -- Real rolls always take priority over preview data.
-    local showingPreview = #list == 0 and preview
-    if showingPreview then list = PreviewRows() end
-    header.text:SetText("LootTally" .. (showingPreview and " |cffaaaaaaPreview|r" or "") ..
-        (not LootTallyDB.locked and " |cffaaaaaaDrag / right-click to lock|r" or ""))
-    for _, row in ipairs(rows) do row:Hide() end
-    for index, record in ipairs(list) do
-        local row = rows[index] or MakeRow(index)
-        row.link = record.link
-        row.title:SetText(record.link or record.name or "Loading item...")
-        local icon = record.icon
-        if not icon and record.link and C_Item and C_Item.GetItemIconByID then
-            icon = C_Item.GetItemIconByID(record.link)
-        end
-        row.icon:SetTexture(icon or QUESTION_MARK)
-        local counts = record.counts
-        if counts and (not apiError or showingPreview) then
-            row.counts:SetText(string.format("|cff70cfffNeed: %d|r   |cffffd060Greed: %d|r   |cffaaaaaaPass: %d|r", counts.need, counts.greed, counts.pass))
-        else
-            row.counts:SetText(mode == "unavailable" and "Counts unavailable on this client" or "Waiting for loot history...")
-        end
-        local status = record.status or "Rolling"
-        if counts and not record.done and not showingPreview then status = counts.pending .. " waiting" end
-        if record.deadline and not record.done then
-            status = status .. "  |  " .. math.ceil(math.max(0, record.deadline - GetTime())) .. "s"
-        end
-        if counts and counts.transmog > 0 then status = status .. "  |  Transmog: " .. counts.transmog end
-        if counts and counts.disenchant > 0 then status = status .. "  |  Disenchant: " .. counts.disenchant end
-        if apiError and not showingPreview then status = "Counts unavailable - /loottally status" end
-        row.status:SetText(status)
-        row:Show()
-    end
-    emptyText:SetShown(#list == 0)
-    emptyText:SetText("Drag the header to position LootTally.\n/loottally test shows example items.")
-    local bodyHeight = math.max(80, #list * 80)
-    local height = math.min(bodyHeight, math.max(80, UIParent:GetHeight() - 100), 480)
-    window:SetHeight(height + 46)
-    content:SetHeight(bodyHeight)
-    scroll:SetVerticalScroll(math.min(scroll:GetVerticalScroll(), math.max(0, bodyHeight - height)))
-    window:SetShown(#list > 0 or not LootTallyDB.locked)
+    Render()
 end
 
 SLASH_LOOTTALLY1 = "/loottally"
 SlashCmdList.LOOTTALLY = function(message)
     if not ready then return end
     local command = string.lower((message or ""):match("^%s*(%S*)") or "")
-    if command == "unlock" then LootTallyDB.locked = false; LootTallyDB.movePrompts = true
+    if command == "settings" or command == "options" then addon.Options.Open()
+    elseif command == "unlock" then LootTallyDB.locked = false; LootTallyDB.movePrompts = true
     elseif command == "lock" then SavePosition(); LootTallyDB.locked = true
     elseif command == "test" then preview = not preview
+    elseif command == "default" then
+        SavePosition()
+        LootTallyDB.locked, preview = true, false
+        local pending = Overlay.RestoreDefault()
+        Say(pending and "Blizzard positioning selected. Protected prompts will return after combat."
+            or "Blizzard positioning restored. Counters stay enabled; /loottally unlock restores your custom position.")
     elseif command == "reset" then
         LootTallyDB.x, LootTallyDB.y, LootTallyDB.locked = nil, nil, false
         LootTallyDB.movePrompts = true
         RestorePosition()
     elseif command == "status" then
         local version, build, _, interface = GetBuildInfo()
-        Say("v0.3.0; client " .. version .. " (" .. build .. "); interface " .. interface .. "; API: " .. mode .. "; Blizzard prompts: " .. Overlay.count)
+        Say("v0.5.1; client " .. version .. " (" .. build .. "); interface " .. interface .. "; API: " .. mode .. "; Blizzard prompts: " .. Overlay.count .. "; position: " .. (LootTallyDB.movePrompts and "custom" or "Blizzard"))
         Say(apiError or "No API read errors. Live server behavior still needs an in-game test.")
     else
-        Say("Commands: unlock, lock, test, reset, status. Example: /loottally test")
+        Say("Commands: settings, unlock, lock, test, default, reset, status. Example: /loottally settings")
     end
     Render()
 end
+addon.RunCommand = SlashCmdList.LOOTTALLY
 
 events:SetScript("OnEvent", function(_, event, ...)
     if event == "ADDON_LOADED" then
-        if ... ~= addonName then return end
+        if ... ~= addonName then
+            if ready then Overlay.Layout(header) end
+            return
+        end
         LootTallyDB = type(LootTallyDB) == "table" and LootTallyDB or {}
         if LootTallyDB.locked == nil then LootTallyDB.locked = true end
+        LootTallyDB.tooltips = LootTallyDB.tooltips ~= false
+        LootTallyDB.badgeSize = math.max(12, math.min(20, math.floor((tonumber(LootTallyDB.badgeSize) or 16) + 0.5)))
         mode = SelectAPI()
         CreateWindow()
         ready = true
+        addon.Options.Initialize()
         Say("Loaded. /loottally test to preview; /loottally unlock to move.")
     elseif not ready then return
     elseif event == "START_LOOT_ROLL" then
@@ -316,7 +375,7 @@ events:SetScript("OnEvent", function(_, event, ...)
 end)
 
 -- Unknown events differ across client families; registration is deliberately guarded.
-for _, event in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "START_LOOT_ROLL",
+for _, event in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "START_LOOT_ROLL",
     "CANCEL_LOOT_ROLL", "CANCEL_ALL_LOOT_ROLLS", "LOOT_HISTORY_CLEAR_HISTORY",
     "LOOT_HISTORY_UPDATE_DROP", "LOOT_HISTORY_UPDATE_ENCOUNTER",
     "LOOT_HISTORY_ROLL_CHANGED", "LOOT_HISTORY_ROLL_COMPLETE", "LOOT_HISTORY_FULL_UPDATE" }) do

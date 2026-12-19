@@ -2,9 +2,10 @@
 ## Title: LootTally
 ## Notes: Readable vote-count badges on Blizzard's loot-roll buttons.
 ## Author: LootTally
-## Version: 0.3.0
+## Version: 0.5.1
 ## SavedVariables: LootTallyDB
 
 Core.lua
 Overlay.lua
+Settings.lua
 LootTally.lua

@@ -1,5 +1,5 @@
 local _, addon = ...
-local Overlay = { rolls = {}, frames = {}, count = 0 }
+local Overlay = { rolls = {}, frames = {}, count = 0, badges = {} }
 addon.Overlay = Overlay
 local choices = { NeedButton = "need", GreedButton = "greed", PassButton = "pass",
     DisenchantButton = "disenchant", TransmogButton = "transmog" }
@@ -8,9 +8,10 @@ local colors = { need = { 0.45, 0.85, 1 }, greed = { 1, 0.82, 0.25 },
 local titles = { need = "Need", greed = "Greed", pass = "Pass", disenchant = "Disenchant", transmog = "Transmog" }
 
 local function ShowVoters(badge)
+    if LootTallyDB and LootTallyDB.tooltips == false then return end
     GameTooltip:SetOwner(badge, "ANCHOR_RIGHT")
     GameTooltip:ClearLines()
-    GameTooltip:AddLine(titles[badge.choice] .. " - " .. (badge.available and tostring(badge.count) or "unavailable"), 1, 0.82, 0.25)
+    GameTooltip:AddLine((badge.preview and "Preview: " or "") .. titles[badge.choice] .. " - " .. (badge.available and tostring(badge.count) or "unavailable"), 1, 0.82, 0.25)
     if not badge.available then
         GameTooltip:AddLine("Waiting for an unambiguous loot-history match.", 0.75, 0.75, 0.75, true)
     elseif #badge.players == 0 then
@@ -34,6 +35,19 @@ local function HideVoters(badge)
     if GameTooltip:IsOwned(badge) then GameTooltip:Hide() end
 end
 
+function Overlay.ApplyAppearance()
+    local size = LootTallyDB and LootTallyDB.badgeSize or 16
+    local tooltips = not LootTallyDB or LootTallyDB.tooltips ~= false
+    for _, label in ipairs(Overlay.badges) do
+        local badge = label.lootTallyBadge
+        badge:SetSize(math.ceil(size * 1.5), size + 4)
+        label:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", size, "OUTLINE")
+        badge:SetMouseMotionEnabled(tooltips)
+        badge:SetMouseClickEnabled(false)
+        if not tooltips then HideVoters(badge) end
+    end
+end
+
 function Overlay.Start(rollID, milliseconds)
     if not rollID then return end
     local historyStart
@@ -49,18 +63,100 @@ function Overlay.Cancel(rollID)
     Overlay.rolls[rollID] = nil
 end
 
-local function Position(frame)
-    if not Overlay.anchor or not LootTallyDB or not LootTallyDB.movePrompts
-        or Overlay.positioning or (InCombatLockdown and InCombatLockdown()) then return end
-    Overlay.positioning = true
+local function RememberPosition(frame)
+    local state = Overlay.frames[frame]
+    if state.positioning then return end
+    state.originalPoints = {}
+    for index = 1, frame:GetNumPoints() do
+        state.originalPoints[index] = { frame:GetPoint(index) }
+    end
+end
+
+local function RestoreFrame(frame)
+    local state = Overlay.frames[frame]
+    if not state.restorePending then return end
+    if InCombatLockdown and InCombatLockdown() and frame:IsProtected() then return end
+    state.positioning = true
     frame:ClearAllPoints()
-    frame:SetPoint("TOPLEFT", Overlay.anchor, "BOTTOMLEFT", 0, -(Overlay.frames[frame].slot - 1) * 100 - 8)
-    Overlay.positioning = false
+    for _, point in ipairs(state.originalPoints or {}) do frame:SetPoint(unpack(point)) end
+    state.positioning, state.restorePending, state.moved = false, false, false
+end
+
+local function Position(frame)
+    local state = Overlay.frames[frame]
+    if state.positioning then return end
+    if not LootTallyDB or not LootTallyDB.movePrompts then RestoreFrame(frame); return end
+    if not Overlay.anchor then return end
+    state.restorePending = false
+    -- Combat only restricts protected frames. Ordinary loot prompts can stay
+    -- at their saved position even when loot appears before combat has ended.
+    if InCombatLockdown and InCombatLockdown() and frame:IsProtected() then return end
+    local y = -(Overlay.frames[frame].slot - 1) * 100 - 8
+    if frame:GetNumPoints() == 1 then
+        local point, relative, relativePoint, x, currentY = frame:GetPoint(1)
+        if point == "TOPLEFT" and relative == Overlay.anchor and relativePoint == "BOTTOMLEFT"
+            and x == 0 and currentY == y then return end
+    end
+    Overlay.frames[frame].positioning = true
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", Overlay.anchor, "BOTTOMLEFT", 0, y)
+    Overlay.frames[frame].positioning = false
+    state.moved = true
+end
+
+function Overlay.RestoreDefault()
+    LootTallyDB.movePrompts = false
+    local pending = false
+    for frame, state in pairs(Overlay.frames) do
+        state.restorePending = state.moved
+        RestoreFrame(frame)
+        pending = pending or state.restorePending
+    end
+    if not (InCombatLockdown and InCombatLockdown()) and GroupLootContainer and GroupLootContainer_Update then
+        GroupLootContainer_Update(GroupLootContainer)
+    end
+    return pending
+end
+
+function Overlay.CreateBadge(button, choice)
+    -- A child badge follows this button's visibility without stealing clicks.
+    -- Keep it legible even when Blizzard fades an unavailable roll choice.
+    local badge = CreateFrame("Frame", nil, button, "BackdropTemplate")
+    badge:SetSize(24, 20)
+    badge:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 0)
+    badge:SetFrameLevel(button:GetFrameLevel() + 5)
+    badge:SetIgnoreParentAlpha(true)
+    badge:EnableMouse(false)
+    badge.choice, badge.players, badge.available = choice, {}, false
+    badge:SetScript("OnEnter", function(self) self.hovered = true; ShowVoters(self) end)
+    badge:SetScript("OnLeave", HideVoters)
+    badge:SetScript("OnHide", HideVoters)
+    -- Register hover scripts first, then explicitly disable click capture.
+    -- The badge lies inside the button so clicks reach its original handler.
+    badge:SetMouseMotionEnabled(true)
+    badge:SetMouseClickEnabled(false)
+    badge:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    badge:SetBackdropColor(0.025, 0.03, 0.04, 0.96)
+    badge:SetBackdropBorderColor(0.4, 0.43, 0.48, 1)
+    local label = badge:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    label:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 16, "OUTLINE")
+    label:SetPoint("CENTER", badge, "CENTER", 0, 0)
+    label:SetTextColor(unpack(colors[choice]))
+    label:SetShadowColor(0, 0, 0, 1)
+    label:SetShadowOffset(1, -1)
+    label:SetText("-")
+    label.lootTallyChoice = choice
+    label.lootTallyBadge = badge
+    Overlay.badges[#Overlay.badges + 1] = label
+    Overlay.ApplyAppearance()
+    return label
 end
 
 local function Attach(frame, slot)
     if not Overlay.frames[frame] then
         Overlay.frames[frame] = { labels = {}, slot = slot }
+        RememberPosition(frame)
         frame:HookScript("OnShow", function(self)
             -- Pooled Blizzard frames are reused for new roll IDs: never leave old counts.
             for _, label in pairs(Overlay.frames[self].labels) do
@@ -71,50 +167,32 @@ local function Attach(frame, slot)
             end
             Position(self)
         end)
-        hooksecurefunc(frame, "SetPoint", function() Position(frame) end)
+        local function Reposition()
+            if Overlay.frames[frame].positioning then return end
+            RememberPosition(frame)
+            -- A native layout has already restored this frame when movement is off.
+            if not LootTallyDB.movePrompts then
+                Overlay.frames[frame].restorePending, Overlay.frames[frame].moved = false, false
+            end
+            Position(frame)
+        end
+        hooksecurefunc(frame, "SetPoint", Reposition)
+        hooksecurefunc(frame, "SetAllPoints", Reposition)
     end
     local state = Overlay.frames[frame]
     state.slot = slot
     for field, choice in pairs(choices) do
         local button = (frame.LootButtonContainer and frame.LootButtonContainer[field]) or frame[field]
         if button and not state.labels[button] then
-            -- A child badge follows this button's visibility without stealing clicks.
-            -- Keep it legible even when Blizzard fades an unavailable roll choice.
-            local badge = CreateFrame("Frame", nil, button, "BackdropTemplate")
-            badge:SetSize(24, 20)
-            badge:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 0)
-            badge:SetFrameLevel(button:GetFrameLevel() + 5)
-            badge:SetIgnoreParentAlpha(true)
-            badge:EnableMouse(false)
-            badge.choice, badge.players, badge.available = choice, {}, false
-            badge:SetScript("OnEnter", function(self) self.hovered = true; ShowVoters(self) end)
-            badge:SetScript("OnLeave", HideVoters)
-            badge:SetScript("OnHide", HideVoters)
-            -- Register hover scripts first, then explicitly disable click capture.
-            -- The badge lies inside the button so clicks reach its original handler.
-            badge:SetMouseMotionEnabled(true)
-            badge:SetMouseClickEnabled(false)
-            badge:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8",
-                edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-            badge:SetBackdropColor(0.025, 0.03, 0.04, 0.96)
-            badge:SetBackdropBorderColor(0.4, 0.43, 0.48, 1)
-            local label = badge:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-            label:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 16, "OUTLINE")
-            label:SetPoint("CENTER", badge, "CENTER", 0, 0)
-            label:SetTextColor(unpack(colors[choice]))
-            label:SetShadowColor(0, 0, 0, 1)
-            label:SetShadowOffset(1, -1)
-            label:SetText("-")
-            state.labels[button] = label
-            label.lootTallyChoice = choice
-            label.lootTallyBadge = badge
+            state.labels[button] = Overlay.CreateBadge(button, choice)
         end
     end
     Position(frame)
 end
 
-function Overlay.Update(model, mode, failed, anchor)
-    Overlay.anchor = anchor
+local layoutHooks = {}
+function Overlay.Layout(anchor)
+    Overlay.anchor = anchor or Overlay.anchor
     -- Discover late-loaded/recreated frames as well as the usual numbered prompts.
     local found = {}
     for index = 1, 4 do
@@ -127,6 +205,19 @@ function Overlay.Update(model, mode, failed, anchor)
         end
     end
     for frame, index in pairs(found) do Attach(frame, index) end
+    -- Run in Blizzard's creation/layout call, before the next screen render,
+    -- rather than waiting for the quarter-second counter refresh.
+    for _, name in ipairs({ "GroupLootContainer_AddFrame", "GroupLootContainer_Update", "GroupLootFrame_OnShow" }) do
+        if not layoutHooks[name] and type(_G[name]) == "function" then
+            layoutHooks[name] = true
+            hooksecurefunc(name, function() Overlay.Layout() end)
+        end
+    end
+    return found
+end
+
+function Overlay.Update(model, mode, failed, anchor)
+    local found = Overlay.Layout(anchor)
     for rollID, roll in pairs(Overlay.rolls) do
         if GetTime() > roll.deadline + 2 then Overlay.rolls[rollID] = nil end
     end

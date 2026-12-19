@@ -1,4 +1,4 @@
-LootTally 0.3.0
+LootTally 0.5.1
 WoW Forever 1.60.1 / interface 16001
 
 WHAT IT DOES
@@ -12,8 +12,8 @@ if Blizzard closes that prompt. They are counts, not additional vote buttons.
 INSTALL / UPDATE
 Extract the ZIP into Interface\AddOns. The exact final path must be:
 Interface\AddOns\loottally\LootTally.toc
-Do not leave it nested inside a LootTally-0.3.0 folder.
-Replace the existing addon files. Updating from 0.2.x only needs /reload.
+Do not leave it nested inside a LootTally-0.5.1 folder.
+Replace the existing files. From 0.5.0, use /reload; older versions need a restart.
 For a first installation or update from 0.1.0, restart WoW once.
 
 COMMANDS
@@ -21,11 +21,11 @@ COMMANDS
 /loottally unlock    Show a draggable handle and move Blizzard's loot stack
 /loottally lock      Save the position and hide the handle
 /loottally reset     Restore LootTally's initial mover position and unlock
-/loottally test      Toggle a separate sample of the counters outside live rolls
+/loottally test      Toggle sample prompts with real badges and hover tooltips
 /loottally status    Print version, API, visible prompt count and read errors
 Right-click the unlocked handle to lock it. Your position persists.
 Prompts retain Blizzard's positioning until you first use unlock/reset.
-Position changes wait until combat ends. Preview does not submit any rolls.
+Only protected frames defer position changes until combat ends. Preview does not submit any rolls.
 The sample window is only a development preview, not a Blizzard loot prompt;
 live loot always uses Blizzard's actual prompts and takes priority.
 
@@ -43,7 +43,7 @@ intentional limitation rather than assigning votes to an arbitrary copy.
 No external tools, client modifications, or automatic voting are used.
 
 TESTING
-29 automated checks cover counting, history adapters, unique/ambiguous
+63 automated checks cover counting, history adapters, unique/ambiguous
 matching, errors, overlay labels, and mover commands using mocked WoW APIs.
 The actual Forever frame layout and live server reporting still need an
 in-game test. Test with Blizzard's default keyboard/mouse loot UI; custom
@@ -78,3 +78,32 @@ Tooltips list up to 20 names plus a remaining-player count for large groups.
 Badge mouse clicks pass through to the original Blizzard button; the badge
 is entirely inside that button. Hovering the icon keeps Blizzard's tooltip.
 Please verify hover, voting and confirmation dialogs in game after updating.
+
+POSITION FIX (0.3.1)
+Unprotected loot prompts retain their custom position during combat. New
+prompts are anchored during Blizzard layout instead of waiting for a poll.
+Already-correct anchors are left alone. Protected frames are retried on
+PLAYER_REGEN_ENABLED. Verify in-game with consecutive drops during combat.
+
+PREVIEW AND DEFAULT POSITION (0.4.0)
+/loottally default restores native Blizzard anchors and hides the mover.
+Counters stay enabled, and your saved custom position is retained. Use
+/loottally unlock to return to it. Protected frames restore after combat.
+The preview now uses the same badge and tooltip code as live loot. Hover
+the numbers for class-colored sample names. All preview data is explicitly
+labeled; sample buttons never submit rolls. Real prompts hide the preview.
+
+SETTINGS PANEL (0.5.0)
+Open Settings > AddOns > LootTally, or type /loottally settings.
+Controls: Show preview, Lock position, Use Blizzard's position, Reset custom
+position, Badge text size (12-20), and Show player names on hover.
+Changes apply immediately to live and preview badges. Appearance and position
+are saved; preview mode is temporary. Close Settings if it covers the preview.
+Settings.lua is required and must be included when updating the addon.
+
+NATIVE-LOOK PREVIEW (0.5.1)
+Sample prompts now use Blizzard's LootToast artwork, quality borders, native
+button atlases and positions, and simulated yellow timer bars. The large
+preview panel and scrollbar were removed. The samples share the custom live
+stack's anchor and spacing. No live loot scripts or roll IDs are used.
+This preview matches the standard keyboard/mouse style, not third-party skins.

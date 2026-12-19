@@ -4,7 +4,7 @@ $tocPath = Join-Path $projectRoot 'LootTally.toc'
 $versionLine = Get-Content -LiteralPath $tocPath | Where-Object { $_ -match '^## Version: ([0-9]+\.[0-9]+\.[0-9]+)$' }
 if (@($versionLine).Count -ne 1) { throw 'Expected one semantic version in LootTally.toc.' }
 $version = $versionLine.Substring('## Version: '.Length)
-$files = @('LootTally.toc', 'Core.lua', 'Overlay.lua', 'LootTally.lua', 'README.txt')
+$files = @('LootTally.toc', 'Core.lua', 'Overlay.lua', 'Settings.lua', 'LootTally.lua', 'README.txt')
 foreach ($license in @('LICENSE', 'LICENSE.txt', 'LICENSE.md')) {
     if (Test-Path -LiteralPath (Join-Path $projectRoot $license)) { $files += $license }
 }

@@ -9,6 +9,7 @@ Hover a count badge to see who selected that option. Names are colored by class,
 - Readable count badges on the original loot prompts.
 - Player-name tooltips without a larger window.
 - Optional movement of the loot prompt stack, with saved position.
+- Settings panel with preview, position controls, badge size, and hover-name toggles.
 - Separate Transmog and Disenchant counts when those buttons are available.
 - No external addon libraries or automatic voting.
 
@@ -23,26 +24,33 @@ Interface/AddOns/LootTally/
   LootTally.toc
   Core.lua
   Overlay.lua
+  Settings.lua
   LootTally.lua
   README.txt
 ```
 
 Do not leave an extra version or repository folder between `AddOns` and `LootTally`.
 
-Restart WoW for the first installation. Updates from 0.2.x to 0.3.0 only need `/reload` after replacing the files. Enable LootTally in the game's AddOns list.
+Restart WoW for the first installation or when updating from a version older than 0.5.0, which added Settings.lua to the load list. Updating from 0.5.0 to 0.5.1 only requires `/reload`. Enable LootTally in the game's AddOns list.
+
+Open **Settings → AddOns → LootTally**, or type `/loottally settings`. Changes apply immediately. Badge text size (12–20), hover tooltips, and position settings persist across sessions. Preview mode is temporary. If the Settings window covers your sample prompts, close Settings to inspect them.
 
 ## Commands
 
 | Command | Action |
 | --- | --- |
 | `/loottally` | Show help |
+| `/loottally settings` | Open the settings panel (`options` also works) |
 | `/loottally unlock` | Show a draggable handle for the loot prompt stack |
 | `/loottally lock` | Save the position and hide the handle |
+| `/loottally default` | Restore Blizzard's positioning while keeping counters enabled |
 | `/loottally reset` | Restore LootTally's initial mover position and unlock |
-| `/loottally test` | Toggle a separate sample window outside live rolls |
+| `/loottally test` | Toggle sample loot prompts with the actual badges and voter tooltips |
 | `/loottally status` | Show version, API selection, prompt count, and read errors |
 
-You can also right-click the unlocked handle to lock it. The sample window does not create a real loot roll or test Blizzard's buttons.
+You can also right-click the unlocked handle to lock it. `/loottally default` remembers your custom position; `/loottally unlock` activates it again. Protected frames wait until combat ends before returning to their native anchors.
+
+The preview uses Blizzard's loot artwork and native frame dimensions, with quality-colored borders, the native button layout, and a simulated yellow timer bar. It uses the same badge/tooltip code as live loot and clearly labeled fake voters. Hover the numbers to inspect the tooltips. Sample buttons cannot submit rolls. Real loot prompts hide the preview until they close. Actual Blizzard voting and confirmation dialogs still require a real loot roll to test. The preview reproduces the standard keyboard/mouse layout, not skins applied by other addons.
 
 ## Counts and limitations
 
@@ -62,6 +70,7 @@ On Forever, history uses encounter/drop IDs rather than the prompts' roll IDs. L
 | --- | --- |
 | `Core.lua` | Vote snapshots, record lifecycle, and history matching |
 | `Overlay.lua` | Counter badges, tooltips, and prompt positioning |
+| `Settings.lua` | Settings panel and synchronized controls |
 | `LootTally.lua` | API readers, events, commands, and mover/preview |
 | `tests/run.lua` | Standalone test harness with mocked WoW APIs |
 
